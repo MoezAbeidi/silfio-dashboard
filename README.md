@@ -14,11 +14,11 @@ API.** An internet connection and API access are required to calculate results.
 
 ## Quick setup
 
-Use Python 3.10 or later. Download or clone this project, open a terminal in its
+Use Python 3.15 (the project pins 3.15.2). Download or clone this project, open a terminal in its
 root folder, and create a virtual environment:
 
 ```sh
-python -m venv .venv
+python3.15 -m venv .venv
 ```
 
 Activate it on macOS/Linux:
@@ -40,7 +40,8 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-If your system uses `python3`, use that command to create the environment.
+On Windows, create the environment with `py -3.15 -m venv .venv`.
+When upgrading an existing checkout, recreate its virtual environment with Python 3.15.
 The dashboard opens in your browser. You can also start it with
 `streamlit run app.py`. Stop it with **Ctrl+C** in the terminal.
 
@@ -67,7 +68,7 @@ access level.** The API reference supplied with the model describes:
 | Enterprise | Agreed limits | Subject to the agreed access configuration |
 
 Without a key, the dashboard can run a **baseline for up to 10 properties** on the
-free API. The default `example` book is sized for this: ten properties split
+free API. The optional `example` book is sized for this: ten properties split
 between high-risk and lower-risk locations. Scenario testing and larger portfolios
 need a key; the 58-property `example2` book needs access that covers that size.
 Confirm the suitable access level with Silfio when arranging an evaluation or local
@@ -75,8 +76,10 @@ implementation; the service enforces your key's limits.
 
 ## First run
 
-1. Select a supplied example portfolio from **Book**, or add your own CSV as
-   described below. Book names are taken directly from the files in `books/`.
+1. Start on **Add your locations**: enter location names, countries, coordinates,
+   occupancies, insured values and currencies, then click **Continue to portfolio**.
+   You can also import a CSV or select an example from **Portfolio** in the sidebar.
+   Addresses are labels; latitude and longitude are required (no automatic geocoding).
 2. Review the location map, available immediately with neutral markers before any
    calculation. Hover for property details, or open **Edit portfolio** to check
    or change the input data.
@@ -320,8 +323,14 @@ whitepaper for further detail.
 
 ## Project layout
 
-- `app.py` and `run.py`: dashboard interface and launcher.
-- `silfio_dashboard/`: API client and scenario storage utilities.
+- `app.py` and `run.py`: app coordination and launcher.
+- `silfio_dashboard/portfolio_input.py`: location entry, CSV import and portfolio editing.
+- `silfio_dashboard/scenario_ui.py`: scenario controls, editing, saving and loading.
+- `silfio_dashboard/map_ui.py`: portfolio maps, theatre layers and geographic helpers.
+- `silfio_dashboard/results_ui.py`: exposure, comparisons, policy tables and pricing downloads.
+- `silfio_dashboard/ui_format.py`: shared display formatting.
+- `silfio_dashboard/silfio_client.py` and `scenario_store.py`: API client and scenario storage.
+- `tests/`: UI regression checks; run `python -m unittest discover -s tests`.
 - `silfio_dashboard/data/`: bundled reference data, including country regions.
 - `books/`: portfolio input CSVs.
 - `silfio_dashboard/data/scenarios.csv`: saved user scenarios.
