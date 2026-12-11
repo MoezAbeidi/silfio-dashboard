@@ -10,8 +10,10 @@ _SIMPLE = (str, int, float, bool, tuple, type(None))
 def _same(a, b) -> bool:
     """Plain values match by equality; tables and dicts only when they are the very same object."""
     if isinstance(a, _SIMPLE) and type(a) is type(b):
-        return a == b
-    return a is b
+        result = a == b
+        return result
+    result = a is b
+    return result
 
 
 def memo(fn=None, *, size: int = 2):
@@ -21,7 +23,8 @@ def memo(fn=None, *, size: int = 2):
     click that changes neither skips the recalculation. The stored arguments hold their
     objects alive, so an identity match can never be a recycled id."""
     if fn is None:
-        return functools.partial(memo, size=size)
+        result = functools.partial(memo, size=size)
+        return result
 
     @functools.wraps(fn)
     def wrapper(*args):

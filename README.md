@@ -97,13 +97,13 @@ and retry.
 
 ## Add and manage portfolios
 
-Each CSV in `books/` is a separate **book**, named after its file. For example,
+Each CSV or Parquet file in `books/` is a separate **book**, named after its file. For example,
 `books/property_portfolio.csv` appears as **property_portfolio** in the selector.
 Add the file and reload the dashboard. Switching books clears the active
 assumptions and results; it does not delete scenarios saved to file.
 
 The fictional USD portfolios in `books/` can serve as input templates. The
-dashboard discovers CSV files automatically, so you can add or rename books
+dashboard discovers CSV and Parquet files automatically, so you can add or rename books
 without changing the code. Use one row per property:
 
 | Column | Required | Description |

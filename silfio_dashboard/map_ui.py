@@ -21,11 +21,27 @@ HERE = Path(__file__).resolve().parent.parent
 STATIC = HERE / "static"
 LAST_VERSION = HERE / ".streamlit" / "theatres-version"
 PALETTE = np.array(
-    [[11, 61, 145], [0, 100, 200], [156, 195, 238], [246, 205, 184], [235, 104, 52], [165, 48, 12]], dtype=float
+    [
+        [11, 61, 145],
+        [0, 100, 200],
+        [156, 195, 238],
+        [246, 205, 184],
+        [235, 104, 52],
+        [165, 48, 12],
+    ],
+    dtype=float,
 )
 # Loss cost, as in the model overview deck: blue below about 1 bps, orange above about 2 bps
 SITE_PALETTE = np.array(
-    [[42, 107, 196], [141, 184, 234], [220, 214, 214], [242, 162, 127], [226, 100, 58], [168, 52, 26]], dtype=float
+    [
+        [42, 107, 196],
+        [141, 184, 234],
+        [220, 214, 214],
+        [242, 162, 127],
+        [226, 100, 58],
+        [168, 52, 26],
+    ],
+    dtype=float,
 )
 SITE_STOPS = np.array([0.0, 0.16, 0.30, 0.50, 0.78, 1.0])
 BPS_RANGE = (0.1, 200.0)
@@ -44,7 +60,8 @@ def theatres_version(api_url: str, api_key: str) -> str:
         version = sc.theatres_version(api_url, api_key)
     except Exception:
         if LAST_VERSION.exists():
-            return LAST_VERSION.read_text().strip()
+            result = LAST_VERSION.read_text().strip()
+            return result
         raise
     LAST_VERSION.write_text(version)
     return version
@@ -53,7 +70,9 @@ def theatres_version(api_url: str, api_key: str) -> str:
 # Saved on disk per version, so a restart or a new day downloads nothing unless the
 # API's theatre data has actually changed (a deploy, or the daily ongoing shares).
 @st.cache_data(show_spinner="Downloading theatres…", persist="disk", max_entries=8)
-def fetch_theatres(countries: tuple[str, ...], version: str, api_url: str, api_key: str) -> tuple[list, pl.DataFrame]:
+def fetch_theatres(
+    countries: tuple[str, ...], version: str, api_url: str, api_key: str
+) -> tuple[list, pl.DataFrame]:
     """Outlines and shares from the API for one theatre version."""
     table = sc.theatres(api_url, api_key, countries)
     rings = table.column("polygon").to_pylist()
@@ -62,7 +81,10 @@ def fetch_theatres(countries: tuple[str, ...], version: str, api_url: str, api_k
     t = t.with_columns(
         pl.Series(
             "ongoing_share",
-            [np.mean([o["share"] for o in o_list]) if o_list else None for o_list in ongoing],
+            [
+                np.mean([o["share"] for o in o_list]) if o_list else None
+                for o_list in ongoing
+            ],
             dtype=pl.Float64,
         )
     )
@@ -70,12 +92,20 @@ def fetch_theatres(countries: tuple[str, ...], version: str, api_url: str, api_k
         pl.Series(
             "ongoing_text",
             [
-                "; ".join(f"ongoing conflict {o['conflict_id']}: {o['share']:.1%}" for o in o_list) if o_list else ""
+                (
+                    "; ".join(
+                        f"ongoing conflict {o['conflict_id']}: {o['share']:.1%}"
+                        for o in o_list
+                    )
+                    if o_list
+                    else ""
+                )
                 for o_list in ongoing
             ],
         )
     )
-    return rings, t
+    result = rings, t
+    return result
 
 
 @st.cache_data(max_entries=16)
@@ -98,28 +128,50 @@ def theatre_layers(
     rings, t = fetch_theatres(countries, version, api_url, api_key)
     t = sc.display_theatres(t, scenario_shares, ongoing, subthreshold)
     label = [
-        f"{iso3} theatre: {shown:.1%} of sub-threshold incidents"
-        if subthreshold
-        else (
-            f"{iso3} theatre: {s:.1%} of fighting in this scenario"
-            if sc._float_or_none(s) is not None
-            else f"{iso3} theatre: {p:.1%} of a new conflict's fighting" + (f"; {o}" if o else "")
+        (
+            f"{iso3} theatre: {shown:.1%} of sub-threshold incidents"
+            if subthreshold
+            else (
+                f"{iso3} theatre: {s:.1%} of fighting in this scenario"
+                if sc._float_or_none(s) is not None
+                else f"{iso3} theatre: {p:.1%} of a new conflict's fighting"
+                + (f"; {o}" if o else "")
+            )
         )
-        for iso3, p, o, s, shown in zip(t["iso3"], t["share"], t["ongoing_text"], t["scenario_share"], t["shown"])
+        for iso3, p, o, s, shown in zip(
+            t["iso3"], t["share"], t["ongoing_text"], t["scenario_share"], t["shown"]
+        )
     ]
     colour = ramp(t["shown"].to_numpy(), SHARE_RANGE, PALETTE[3:], alpha=150)
-    polygons = [{"polygon": r, "colour": c, "label": name} for r, c, name in zip(rings, colour, label)]
+    polygons = [
+        {"polygon": r, "colour": c, "label": name}
+        for r, c, name in zip(rings, colour, label)
+    ]
     url = static_json("theatres", polygons)
-    first = t.select(pl.struct("iso3", "theatre_id").is_first_distinct()).to_series().to_numpy()
-    centres = t.filter(first).select("iso3", "theatre_id", "shown", "latitude", "longitude")
+    first = (
+        t.select(pl.struct("iso3", "theatre_id").is_first_distinct())
+        .to_series()
+        .to_numpy()
+    )
+    centres = t.filter(first).select(
+        "iso3", "theatre_id", "shown", "latitude", "longitude"
+    )
     big = first & (t["shown"].to_numpy() >= label_min)
     labels = [
-        {"position": [lon, lat], "text": f"{p:.0%}" if p >= 0.1 else f"{p:.1%}", "label": text}
+        {
+            "position": [lon, lat],
+            "text": f"{p:.0%}" if p >= 0.1 else f"{p:.1%}",
+            "label": text,
+        }
         for p, lat, lon, text in zip(
-            t["shown"].filter(big), t["latitude"].filter(big), t["longitude"].filter(big), np.array(label)[big]
+            t["shown"].filter(big),
+            t["latitude"].filter(big),
+            t["longitude"].filter(big),
+            np.array(label)[big],
         )
     ]
-    return url, labels, centres
+    result = url, labels, centres
+    return result
 
 
 def static_json(prefix: str, data) -> str:
@@ -133,7 +185,9 @@ def static_json(prefix: str, data) -> str:
             old.unlink(missing_ok=True)
     if not (STATIC / name).exists():
         # Write then rename, so a visitor never fetches a file another session is still writing.
-        with tempfile.NamedTemporaryFile("w", dir=STATIC, suffix=".tmp", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=STATIC, suffix=".tmp", delete=False
+        ) as handle:
             handle.write(body)
         os.replace(handle.name, STATIC / name)
     result = f"app/static/{name}"
@@ -141,7 +195,9 @@ def static_json(prefix: str, data) -> str:
 
 
 @st.cache_data(max_entries=8)
-def theatre_borders(countries: tuple[str, ...], version: str, api_url: str, api_key: str) -> list[dict]:
+def theatre_borders(
+    countries: tuple[str, ...], version: str, api_url: str, api_key: str
+) -> list[dict]:
     """Country borders traced from the theatre outlines, so they line up with the
     theatres: an edge two theatres of the same country share is internal, and the edges
     left over run along the border."""
@@ -175,7 +231,11 @@ def theatre_borders(countries: tuple[str, ...], version: str, api_url: str, api_
 
 
 def ramp(
-    values: np.ndarray, bounds: tuple[float, float], palette: np.ndarray, alpha: int, stops: np.ndarray | None = None
+    values: np.ndarray,
+    bounds: tuple[float, float],
+    palette: np.ndarray,
+    alpha: int,
+    stops: np.ndarray | None = None,
 ) -> list[list[int]]:
     """Log-scale colour ramp over `palette`, clipped to `bounds`, with optional colour positions."""
     missing = ~np.isfinite(values)
@@ -190,7 +250,8 @@ def ramp(
     rgb = palette[i] + (palette[i + 1] - palette[i]) * (t - i)[:, None]
     colours = np.column_stack([rgb.round(), np.full(len(values), alpha)]).astype(int)
     colours[missing] = [150, 150, 150, alpha]
-    return colours.tolist()
+    result = colours.tolist()
+    return result
 
 
 def site_theatre_share(sites: pl.DataFrame, centres: pl.DataFrame | None) -> np.ndarray:
@@ -201,7 +262,9 @@ def site_theatre_share(sites: pl.DataFrame, centres: pl.DataFrame | None) -> np.
         return share
     # Group rows by country once, rather than scanning every site for every country.
     rows = sites.select("iso3").with_row_index("row").group_by("iso3").agg("row")
-    by_country = centres.partition_by("iso3", as_dict=True, include_key=False, maintain_order=True)
+    by_country = centres.partition_by(
+        "iso3", as_dict=True, include_key=False, maintain_order=True
+    )
     all_lat = np.radians(sites["latitude"].to_numpy())
     all_lon = np.radians(sites["longitude"].to_numpy())
     for iso3, idx in rows.iter_rows():
@@ -210,25 +273,36 @@ def site_theatre_share(sites: pl.DataFrame, centres: pl.DataFrame | None) -> np.
             continue
         idx = np.asarray(idx)
         lat1, lon1 = all_lat[idx, None], all_lon[idx, None]
-        lat2, lon2 = np.radians(c["latitude"].to_numpy()[None, :]), np.radians(c["longitude"].to_numpy()[None, :])
-        h = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+        lat2, lon2 = np.radians(c["latitude"].to_numpy()[None, :]), np.radians(
+            c["longitude"].to_numpy()[None, :]
+        )
+        h = (
+            np.sin((lat2 - lat1) / 2) ** 2
+            + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+        )
         share[idx] = c["shown"].to_numpy()[h.argmin(axis=1)]
     return share
 
 
 def map_cells(sites: pl.DataFrame) -> pl.DataFrame:
     """Sites grouped into grid cells, the finest that leaves at most MAP_SITES_LIMIT of them:
-    site count, total value and loss, the cell's average position and its key (size, row, col)."""
+    site count, total value and loss, the cell's average position and its key (size, row, col).
+    """
     cells = sites
     for size in CELL_SIZES_DEG:
         cells = (
             sites.group_by(
-                (pl.col("latitude") / size).floor().alias("row"), (pl.col("longitude") / size).floor().alias("col")
+                (pl.col("latitude") / size).floor().alias("row"),
+                (pl.col("longitude") / size).floor().alias("col"),
             )
             .agg(
                 pl.len().alias("sites"),
                 pl.col("iso3").mode().first(),
-                *(pl.col(c).sum() for c in ("value_usd", "expected_loss") if c in sites.columns),
+                *(
+                    pl.col(c).sum()
+                    for c in ("value_usd", "expected_loss")
+                    if c in sites.columns
+                ),
                 pl.col("latitude").mean(),
                 pl.col("longitude").mean(),
             )
@@ -239,14 +313,18 @@ def map_cells(sites: pl.DataFrame) -> pl.DataFrame:
             break
     if "expected_loss" in cells.columns:
         cells = cells.with_columns(
-            pl.when(pl.col("value_usd") > 0).then(pl.col("expected_loss") / pl.col("value_usd") * 1e4).alias("bps")
+            pl.when(pl.col("value_usd") > 0)
+            .then(pl.col("expected_loss") / pl.col("value_usd") * 1e4)
+            .alias("bps")
         )
     return cells
 
 
 def expand_cell() -> None:
     """Focus the map on the grid cell just clicked; a single site has no cell to expand."""
-    picked = st.session_state["site_map"].selection["objects"].get("portfolio-locations", [])
+    picked = (
+        st.session_state["site_map"].selection["objects"].get("portfolio-locations", [])
+    )
     if picked and picked[0].get("cell"):
         st.session_state["map_focus"] = picked[0]["cell"]
 
@@ -254,7 +332,8 @@ def expand_cell() -> None:
 def focus_key() -> tuple | None:
     """The grid cell last clicked on the map, as (size, row, col), or None."""
     focus = st.session_state.get("map_focus")
-    return tuple(focus) if isinstance(focus, list) and len(focus) == 3 else None
+    result = tuple(focus) if isinstance(focus, list) and len(focus) == 3 else None
+    return result
 
 
 _CLICKED = object()
@@ -266,16 +345,22 @@ def focused(frame: pl.DataFrame, focus=_CLICKED) -> pl.DataFrame:
     if focus is None:
         return frame
     size, row, col = focus
-    result = frame.filter(((pl.col("latitude") / size).floor() == row) & ((pl.col("longitude") / size).floor() == col))
+    result = frame.filter(
+        ((pl.col("latitude") / size).floor() == row)
+        & ((pl.col("longitude") / size).floor() == col)
+    )
     return result
 
 
 @memo
-def focused_cells(sites: pl.DataFrame, focus: tuple | None) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+def focused_cells(
+    sites: pl.DataFrame, focus: tuple | None
+) -> tuple[pl.DataFrame, pl.DataFrame | None]:
     """The sites to show and, when there are too many to draw one by one, their grid cells;
     worked out once per book, result and clicked cell rather than on every rerun."""
     shown = focused(sites, focus)
-    return shown, map_cells(shown) if shown.height > MAP_SITES_LIMIT else None
+    result = shown, map_cells(shown) if shown.height > MAP_SITES_LIMIT else None
+    return result
 
 
 site_results = memo(sc.site_results)
@@ -285,7 +370,9 @@ def fit_view(points: pl.DataFrame) -> pdk.ViewState:
     """Frame every point, from one city up to a global book."""
     if points.height > MAP_SITES_LIMIT:
         points = points.sample(MAP_SITES_LIMIT, seed=0)
-    view = pdk.data_utils.compute_view(points.select("longitude", "latitude").rows(), view_proportion=1)
+    view = pdk.data_utils.compute_view(
+        points.select("longitude", "latitude").rows(), view_proportion=1
+    )
     view.min_zoom = 1.0  # Keep interactive zoom within the full-world view.
     view.zoom = float(min(max(view.zoom - 0.3, view.min_zoom), 6.0))
     return view
@@ -303,7 +390,9 @@ def review(portfolio: pl.DataFrame, map_area):
                 "label": f"{n:,} sites · {iso3}\nClick to show these sites",
                 "cell": cell,
             }
-            for n, iso3, lat, lon, cell in cells.select("sites", "iso3", "latitude", "longitude", "cell").rows()
+            for n, iso3, lat, lon, cell in cells.select(
+                "sites", "iso3", "latitude", "longitude", "cell"
+            ).rows()
         ]
     else:
         locations = [
@@ -320,7 +409,10 @@ def review(portfolio: pl.DataFrame, map_area):
             for row in shown.iter_rows(named=True)
         ]
     if "map_focus" in st.session_state:
-        map_area.button("Show the whole book", on_click=lambda: st.session_state.pop("map_focus", None))
+        map_area.button(
+            "Show the whole book",
+            on_click=lambda: st.session_state.pop("map_focus", None),
+        )
     map_area.pydeck_chart(
         pdk.Deck(
             map_style="light",
@@ -348,10 +440,21 @@ def review(portfolio: pl.DataFrame, map_area):
         on_select=expand_cell,
         selection_mode="single-object",
     )
-    return shown, cells
+    result = shown, cells
+    return result
 
 
-def results(portfolio, tables, scenario_shares, show_theatres, right, summary_area, map_area, api_url, api_key):
+def results(
+    portfolio,
+    tables,
+    scenario_shares,
+    show_theatres,
+    right,
+    summary_area,
+    map_area,
+    api_url,
+    api_key,
+):
     countries = tuple(sorted(portfolio["iso3"].unique()))
     ongoing_view = subthreshold_view = False
 
@@ -362,11 +465,22 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
             version = theatres_version(api_url, api_key)
             if show_theatres:
                 has_ongoing = (
-                    fetch_theatres(countries, version, api_url, api_key)[1]["ongoing_share"].is_not_null().any()
+                    fetch_theatres(countries, version, api_url, api_key)[1][
+                        "ongoing_share"
+                    ]
+                    .is_not_null()
+                    .any()
                 )
-                choices = ["New conflict"] + (["Ongoing conflicts"] if has_ongoing else []) + ["Sub-threshold"]
+                choices = (
+                    ["New conflict"]
+                    + (["Ongoing conflicts"] if has_ongoing else [])
+                    + ["Sub-threshold"]
+                )
                 split = right.selectbox("Theatre split", choices)
-                ongoing_view, subthreshold_view = split == "Ongoing conflicts", split == "Sub-threshold"
+                ongoing_view, subthreshold_view = (
+                    split == "Ongoing conflicts",
+                    split == "Sub-threshold",
+                )
             found = theatre_layers(
                 countries,
                 version,
@@ -379,7 +493,9 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
             )
             polygons_file = HERE / found[0].removeprefix("app/")
             try:
-                os.utime(polygons_file)  # mark as in use, so other sessions' cleanup keeps it
+                os.utime(
+                    polygons_file
+                )  # mark as in use, so other sessions' cleanup keeps it
             except FileNotFoundError:
                 theatre_layers.clear()  # file cleared since it was cached
                 found = theatre_layers(
@@ -393,15 +509,20 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
                     api_key=api_key,
                 )
             return found
-        except Exception as error:  # noqa: BLE001 -- the map still works without theatres
+        except Exception as error:  # noqa: BLE001 - the map works without theatres
             if show_theatres:
                 summary_area.warning(f"Theatres unavailable: {error}")
-            return None, [], None
+            result = None, [], None
+            return result
 
     # With theatres off, draw the map first and fetch theatre shares for the tables afterwards.
-    polygons, share_labels, centres = theatre_data() if show_theatres else (None, [], None)
+    polygons, share_labels, centres = (
+        theatre_data() if show_theatres else (None, [], None)
+    )
     base = site_results(portfolio, tables)
-    sites = base.with_columns(pl.Series("theatre_share", site_theatre_share(base, centres)))
+    sites = base.with_columns(
+        pl.Series("theatre_share", site_theatre_share(base, centres))
+    )
     theatre_measure = "sub-threshold incidents" if subthreshold_view else "fighting"
     # A clicked grid cell expands into its own sites, regrouped only if it still holds too many
     focus = st.session_state.get("map_focus")
@@ -409,15 +530,25 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
     cells = focused_cells(base, focus_key())[1]
     points = shown if cells is None else cells
     usd_sizes = points["value_usd"].fill_null(0.0).to_numpy()
-    radius = 5 + 9 * np.sqrt(usd_sizes / usd_sizes.max()) if usd_sizes.max() > 0 else np.full(len(points), 5.0)
-    colours = ramp(points["bps"].to_numpy(), BPS_RANGE, SITE_PALETTE, alpha=220, stops=SITE_STOPS)
+    radius = (
+        5 + 9 * np.sqrt(usd_sizes / usd_sizes.max())
+        if usd_sizes.max() > 0
+        else np.full(len(points), 5.0)
+    )
+    colours = ramp(
+        points["bps"].to_numpy(), BPS_RANGE, SITE_PALETTE, alpha=220, stops=SITE_STOPS
+    )
     if cells is None:
         site_data = [
             {
                 "position": [lon, lat],
                 "radius": r,
                 "colour": c,
-                "label": (f"{name}: {bps:,.1f} bps" if bps is not None else f"{name}: loss cost unavailable")
+                "label": (
+                    f"{name}: {bps:,.1f} bps"
+                    if bps is not None
+                    else f"{name}: loss cost unavailable"
+                )
                 + ("" if np.isnan(s) else f" · theatre {s:.1%} of {theatre_measure}"),
             }
             for name, lon, lat, r, c, bps, s in zip(
@@ -470,7 +601,10 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
             pdk.Layer(
                 "PathLayer",
                 static_json(
-                    "borders", theatre_borders(countries, theatres_version(api_url, api_key), api_url, api_key)
+                    "borders",
+                    theatre_borders(
+                        countries, theatres_version(api_url, api_key), api_url, api_key
+                    ),
                 ),
                 get_path="path",
                 get_color=[11, 22, 48, 180],
@@ -509,7 +643,10 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
     )
 
     if focus is not None:
-        map_area.button("Show the whole book", on_click=lambda: st.session_state.pop("map_focus", None))
+        map_area.button(
+            "Show the whole book",
+            on_click=lambda: st.session_state.pop("map_focus", None),
+        )
     map_area.pydeck_chart(
         pdk.Deck(
             map_style="light",
@@ -524,7 +661,9 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
     )
     if not show_theatres:
         centres = theatre_data()[2]
-        sites = sites.with_columns(pl.Series("theatre_share", site_theatre_share(sites, centres)))
+        sites = sites.with_columns(
+            pl.Series("theatre_share", site_theatre_share(sites, centres))
+        )
     caption = "Size: insured value. Colour: loss cost, 0.1–200+ bps."
     if cells is not None:
         caption = (
@@ -533,9 +672,8 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
         )
     if focus is not None:
         caption = f"Showing the {shown.height:,} sites in the selected cell. " + caption
-    caption += (
-        " A loss cost of 0 means no simulated loss in 10,000 years: below the simulation's resolution, not zero risk."
-    )
+    caption += " A loss cost of 0 means no simulated loss in 10,000 years: below the simulation's resolution, not zero risk."
     if show_theatres:
         caption += f" Shading: theatre share of {theatre_measure}."
-    return sites, shown, caption, theatre_measure
+    result = sites, shown, caption, theatre_measure
+    return result

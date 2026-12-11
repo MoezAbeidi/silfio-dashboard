@@ -1,3 +1,13 @@
 [tool.ruff]
 target-version = "py315"
-line-length = 120
+
+[tool.ruff.lint]
+# Same exceptions as the main Silfio repo, from Ruff's default set:
+#   B008  FastAPI's Depends()/Query() defaults are the framework's idiom
+#   B023  every flagged lambda runs inside the same loop iteration
+#   ISC004 implicit concatenation in tuples is deliberate (long descriptions)
+#   C408, RUF046, UP031  dict(), int(round()), %-formatting kept for readability
+ignore = ["B008", "B023", "ISC004", "C408", "RUF046", "UP031"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["BLE001", "S110"]

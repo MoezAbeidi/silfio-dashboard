@@ -61,7 +61,9 @@ class DashboardUITest(unittest.TestCase):
         self.assertFalse(self.app.exception, str(self.app.exception))
 
     def click(self, label):
-        next(button for button in self.app.button if button.label == label).click().run()
+        next(
+            button for button in self.app.button if button.label == label
+        ).click().run()
         self.assert_clean()
 
     def enter_portfolio(self):
@@ -100,16 +102,24 @@ assert 'pyarrow.parquet' not in sys.modules
         self.enter_portfolio()
         self.click("Edit portfolio")
         self.click("Apply")
-        saved = Path(self.folder.name) / "books" / f"{self.app.session_state['book']}.csv"
+        saved = (
+            Path(self.folder.name) / "books" / f"{self.app.session_state['book']}.csv"
+        )
         self.assertEqual(pl.read_csv(saved).height, 1)
         assumptions = self.app.session_state["assumptions"]
-        assumptions["countries"] = assumptions["countries"].with_columns(pl.lit(2.0).alias("onset_pct"))
+        assumptions["countries"] = assumptions["countries"].with_columns(
+            pl.lit(2.0).alias("onset_pct")
+        )
         self.app.session_state["assumptions"] = assumptions
         self.click("Edit assumptions")
         self.click("Apply changes")
-        self.assertEqual(self.app.session_state["assumptions"]["countries"]["onset_pct"][0], 2.0)
+        self.assertEqual(
+            self.app.session_state["assumptions"]["countries"]["onset_pct"][0], 2.0
+        )
         self.click("Clear scenario")
-        self.assertIsNone(self.app.session_state["assumptions"]["countries"]["onset_pct"][0])
+        self.assertIsNone(
+            self.app.session_state["assumptions"]["countries"]["onset_pct"][0]
+        )
         self.app.selectbox(key="book").select(None).run()
         self.assert_clean()
         self.assertIsNone(self.app.session_state["book"])
@@ -133,7 +143,11 @@ assert 'pyarrow.parquet' not in sys.modules
             "deleted_rows": [],
         }
         self.click("Continue to portfolio")
-        saved = Path(self.folder.name) / "policies" / f"{self.app.session_state['book']}.csv"
+        saved = (
+            Path(self.folder.name)
+            / "policies"
+            / f"{self.app.session_state['book']}.csv"
+        )
         self.assertEqual(pl.read_csv(saved)["policy_id"][0], "POL-1")
         self.assertTrue(any("1 policy" in c.value for c in self.app.caption))
 
@@ -143,10 +157,14 @@ assert 'pyarrow.parquet' not in sys.modules
         with patch.object(map_ui, "theatres_version", side_effect=OSError("offline")):
             self.app.run()
             self.assert_clean()
-            self.assertTrue(any(s.value == "Pricing details" for s in self.app.subheader))
+            self.assertTrue(
+                any(s.value == "Pricing details" for s in self.app.subheader)
+            )
             self.app.toggle[0].set_value(True).run()
             self.assert_clean()
-            self.assertTrue(any("Theatres unavailable" in w.value for w in self.app.warning))
+            self.assertTrue(
+                any("Theatres unavailable" in w.value for w in self.app.warning)
+            )
 
         centres = pl.DataFrame(
             {
@@ -166,7 +184,11 @@ assert 'pyarrow.parquet' not in sys.modules
             patch.object(map_ui, "STATIC", static),
             patch.object(map_ui, "theatres_version", return_value="fixture"),
             patch.object(map_ui, "fetch_theatres", return_value=([], centres)),
-            patch.object(map_ui, "theatre_layers", return_value=("app/static/fixture.json", [], centres)),
+            patch.object(
+                map_ui,
+                "theatre_layers",
+                return_value=("app/static/fixture.json", [], centres),
+            ),
             patch.object(map_ui, "theatre_borders", return_value=[]),
         ):
             self.app.run()
@@ -175,13 +197,22 @@ assert 'pyarrow.parquet' not in sys.modules
             split.select("Sub-threshold").run()
             self.assert_clean()
             self.assertTrue(
-                any("Shading: theatre share of sub-threshold incidents" in c.value for c in self.app.caption)
+                any(
+                    "Shading: theatre share of sub-threshold incidents" in c.value
+                    for c in self.app.caption
+                )
             )
             self.app.session_state["scenario_results"] = results(2000.0)
             self.app.run()
             self.app.radio(key="view").set_value("Scenario").run()
             self.assert_clean()
-            self.assertTrue(any(m.delta for m in self.app.metric if m.label == "Ground-up expected loss"))
+            self.assertTrue(
+                any(
+                    m.delta
+                    for m in self.app.metric
+                    if m.label == "Ground-up expected loss"
+                )
+            )
 
 
 if __name__ == "__main__":

@@ -36,8 +36,12 @@ def edit_assumptions(path: Path, download: bool) -> None:
             column_config={
                 "iso3": "Country",
                 "sites": st.column_config.NumberColumn("Sites"),
-                "onset_pct": st.column_config.NumberColumn("Onset %", min_value=0, max_value=100),
-                "damage_pct": st.column_config.NumberColumn("Damage %", min_value=0, max_value=100),
+                "onset_pct": st.column_config.NumberColumn(
+                    "Onset %", min_value=0, max_value=100
+                ),
+                "damage_pct": st.column_config.NumberColumn(
+                    "Damage %", min_value=0, max_value=100
+                ),
             },
             key="countries_editor",
         )
@@ -47,20 +51,28 @@ def edit_assumptions(path: Path, download: bool) -> None:
         if sites.height > EDIT_ROWS_LIMIT:
             # Large books: edit the sites a search finds, plus every site already overridden
             query = st.text_input(
-                "Find sites", placeholder="Part of a name or address, or a country code", key="sites_query"
+                "Find sites",
+                placeholder="Part of a name or address, or a country code",
+                key="sites_query",
             ).strip()
             match = pl.any_horizontal(pl.col(SITE_OVERRIDES).is_not_null())
             if query:
                 match = (
                     match
-                    | pl.col("property_name_or_address").str.contains(f"(?i){re.escape(query)}")
+                    | pl.col("property_name_or_address").str.contains(
+                        f"(?i){re.escape(query)}"
+                    )
                     | (pl.col("iso3") == query.upper())
                 )
             sites = sites.filter(match)
             if sites.height > EDIT_ROWS_LIMIT:
-                st.caption(f"Showing the first {EDIT_ROWS_LIMIT:,} of {sites.height:,} matches; narrow the search.")
+                st.caption(
+                    f"Showing the first {EDIT_ROWS_LIMIT:,} of {sites.height:,} matches; narrow the search."
+                )
                 sites = sites.head(EDIT_ROWS_LIMIT)
-            st.caption("Apply changes before searching for other sites. Overridden sites always stay listed.")
+            st.caption(
+                "Apply changes before searching for other sites. Overridden sites always stay listed."
+            )
         edited = st.data_editor(
             sites.to_arrow(),
             column_order=[
@@ -76,12 +88,20 @@ def edit_assumptions(path: Path, download: bool) -> None:
             hide_index=True,
             width="stretch",
             height=min(38 + 35 * max(sites.height, 1), 520),
-            disabled=["property_name_or_address", "iso3", "occupancy", "value", "currency"],
+            disabled=[
+                "property_name_or_address",
+                "iso3",
+                "occupancy",
+                "value",
+                "currency",
+            ],
             column_config={
                 "property_name_or_address": "Site",
                 "iso3": "Country",
                 "occupancy": "Occupancy",
-                "value": st.column_config.NumberColumn("Insured value (original currency)", format="%,.0f"),
+                "value": st.column_config.NumberColumn(
+                    "Insured value (original currency)", format="%,.0f"
+                ),
                 "standalone_probability_pct": st.column_config.NumberColumn(
                     "Annual targeted-strike probability override (%)",
                     min_value=0,
@@ -89,10 +109,16 @@ def edit_assumptions(path: Path, download: bool) -> None:
                     help="Replaces the modelled sub-threshold probability; 0 disables it",
                 ),
                 "location_factor": st.column_config.NumberColumn(
-                    "Location ×", min_value=0, max_value=100, help="Relative to the country average"
+                    "Location ×",
+                    min_value=0,
+                    max_value=100,
+                    help="Relative to the country average",
                 ),
                 "occupancy_factor": st.column_config.NumberColumn(
-                    "Occupancy ×", min_value=0, max_value=100, help="Relative to residential"
+                    "Occupancy ×",
+                    min_value=0,
+                    max_value=100,
+                    help="Relative to residential",
                 ),
             },
             key=f"sites_editor_{query}",
@@ -100,7 +126,11 @@ def edit_assumptions(path: Path, download: bool) -> None:
         sites_edit = (
             current["sites"]
             .with_row_index("row")
-            .update(pl.from_arrow(edited).select("row", *SITE_OVERRIDES), on="row", include_nulls=True)
+            .update(
+                pl.from_arrow(edited).select("row", *SITE_OVERRIDES),
+                on="row",
+                include_nulls=True,
+            )
             .drop("row")
             .to_arrow()
         )
@@ -115,7 +145,10 @@ def edit_assumptions(path: Path, download: bool) -> None:
             scenario_store.save(
                 path,
                 scenario_name,
-                {"countries": pl.from_arrow(countries_edit), "sites": pl.from_arrow(sites_edit)},
+                {
+                    "countries": pl.from_arrow(countries_edit),
+                    "sites": pl.from_arrow(sites_edit),
+                },
             )
         except (OSError, ValueError) as error:
             st.error(f"Could not save scenario: {error}")
@@ -123,7 +156,10 @@ def edit_assumptions(path: Path, download: bool) -> None:
             st.success(f"Saved {scenario_name.strip()} to {path.name}.")
     apply, cancel = st.columns(2)
     if apply.button("Apply changes", type="primary", width="stretch"):
-        st.session_state.assumptions = {"countries": pl.from_arrow(countries_edit), "sites": pl.from_arrow(sites_edit)}
+        st.session_state.assumptions = {
+            "countries": pl.from_arrow(countries_edit),
+            "sites": pl.from_arrow(sites_edit),
+        }
         clear_site_editors()
         st.session_state.pop("scenario_results", None)
         st.session_state.pop("run_error", None)
@@ -141,14 +177,22 @@ def scenario_download(name: str, countries_edit, sites_edit) -> None:
             path = Path(folder) / "scenario.csv"
             try:
                 scenario_store.save(
-                    path, name, {"countries": pl.from_arrow(countries_edit), "sites": pl.from_arrow(sites_edit)}
+                    path,
+                    name,
+                    {
+                        "countries": pl.from_arrow(countries_edit),
+                        "sites": pl.from_arrow(sites_edit),
+                    },
                 )
                 data = path.read_bytes()
             except (OSError, ValueError) as err:
                 error = err
     if error:
         st.error(f"Could not save scenario: {error}")
-    filename = "".join(c if c.isalnum() or c in "-_" else "_" for c in name.strip()) or "scenario"
+    filename = (
+        "".join(c if c.isalnum() or c in "-_" else "_" for c in name.strip())
+        or "scenario"
+    )
     st.download_button(
         "Save scenario (download CSV)",
         data,
@@ -163,8 +207,13 @@ def scenario_download(name: str, countries_edit, sites_edit) -> None:
 
 def scenario_upload(path: Path) -> None:
     """Hosted mode: load scenarios from a CSV saved earlier; it is kept only for this browser session."""
-    upload = st.file_uploader("Load scenarios from CSV", type="csv", key="scenarios_upload")
-    if upload is not None and st.session_state.get("scenarios_uploaded") != upload.file_id:
+    upload = st.file_uploader(
+        "Load scenarios from CSV", type="csv", key="scenarios_upload"
+    )
+    if (
+        upload is not None
+        and st.session_state.get("scenarios_uploaded") != upload.file_id
+    ):
         candidate = path.with_name("upload.csv")
         candidate.write_bytes(upload.getvalue())
         try:
@@ -189,7 +238,9 @@ def assumption_lines(assumptions: dict[str, pl.DataFrame]) -> list[str]:
         if parts:
             lines.append(f"**{r['iso3']}**: " + ", ".join(parts))
     overrides = ("location_factor", "occupancy_factor", "standalone_probability_pct")
-    sites = assumptions["sites"].filter(pl.any_horizontal(pl.col(c).fill_nan(None).is_not_null() for c in overrides))
+    sites = assumptions["sites"].filter(
+        pl.any_horizontal(pl.col(c).fill_nan(None).is_not_null() for c in overrides)
+    )
     for r in sites.iter_rows(named=True):
         parts = []
         if sc._float_or_none(r["location_factor"]) is not None:
@@ -197,7 +248,9 @@ def assumption_lines(assumptions: dict[str, pl.DataFrame]) -> list[str]:
         if sc._float_or_none(r["occupancy_factor"]) is not None:
             parts.append(f"occupancy ×{r['occupancy_factor']:g}")
         if sc._float_or_none(r["standalone_probability_pct"]) is not None:
-            parts.append(f"targeted-strike probability {r['standalone_probability_pct']:g}% annually")
+            parts.append(
+                f"targeted-strike probability {r['standalone_probability_pct']:g}% annually"
+            )
         if parts:
             lines.append(f"**{r['property_name_or_address']}**: " + ", ".join(parts))
     return lines
@@ -218,7 +271,10 @@ def controls(path: Path, download: bool):
         st.rerun()
 
     scenario_requested = st.button(
-        "Run scenario", type="primary", width="stretch", disabled=bool(st.session_state.get("active_run"))
+        "Run scenario",
+        type="primary",
+        width="stretch",
+        disabled=bool(st.session_state.get("active_run")),
     )
     scenario_status = st.empty()
     with st.expander("Load an existing scenario"):
@@ -244,4 +300,5 @@ def controls(path: Path, download: bool):
         if download:
             scenario_upload(path)
 
-    return scenario_requested, scenario_status
+    result = scenario_requested, scenario_status
+    return result

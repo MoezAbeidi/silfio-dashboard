@@ -11,7 +11,10 @@ import polars as pl
 
 FIELDS = {
     "countries": ("iso3", ("onset_pct", "damage_pct")),
-    "sites": ("property_name_or_address", ("location_factor", "occupancy_factor", "standalone_probability_pct")),
+    "sites": (
+        "property_name_or_address",
+        ("location_factor", "occupancy_factor", "standalone_probability_pct"),
+    ),
 }
 
 COLUMNS = [
@@ -28,17 +31,28 @@ COLUMNS = [
 
 def validate(scenarios: dict) -> dict:
     if not isinstance(scenarios, dict):
-        raise ValueError("Scenarios must be keyed by scenario name.")
+        # ValueError, not TypeError: callers report bad files by catching ValueError.
+        raise ValueError("Scenarios must be keyed by scenario name.")  # noqa: TRY004
     for name, scenario in scenarios.items():
-        if not isinstance(name, str) or not name.strip() or not isinstance(scenario, dict):
-            raise ValueError("Each scenario needs a non-empty name and an object of overrides.")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not isinstance(scenario, dict)
+        ):
+            raise ValueError(
+                "Each scenario needs a non-empty name and an object of overrides."
+            )
         for table, (key, fields) in FIELDS.items():
             rows = scenario.get(table, [])
             if not isinstance(rows, list):
-                raise ValueError(f"{name}: {table} must be a list.")
+                raise ValueError(f"{name}: {table} must be a list.")  # noqa: TRY004
             seen = set()
             for row in rows:
-                if not isinstance(row, dict) or not isinstance(row.get(key), str) or not row[key].strip():
+                if (
+                    not isinstance(row, dict)
+                    or not isinstance(row.get(key), str)
+                    or not row[key].strip()
+                ):
                     raise ValueError(f"{name}: each {table} row needs {key}.")
                 if row[key] in seen:
                     raise ValueError(f"{name}: duplicate {key}: {row[key]}.")
@@ -51,7 +65,9 @@ def validate(scenarios: dict) -> dict:
                         or not math.isfinite(value)
                         or not 0 <= value <= 100
                     ):
-                        raise ValueError(f"{name}: {field} must be a number from 0 to 100, or null.")
+                        raise ValueError(
+                            f"{name}: {field} must be a number from 0 to 100, or null."
+                        )
     return scenarios
 
 
@@ -59,9 +75,11 @@ def load(path: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        return {}
+        result = {}
+        return result
     if not text.strip():
-        return {}
+        result = {}
+        return result
     reader = csv.DictReader(io.StringIO(text), strict=True)
     try:
         if reader.fieldnames != COLUMNS:
@@ -78,20 +96,27 @@ def load(path: Path) -> dict:
                 raise ValueError(f"Row {line}: enter a scenario name.")
             scenario = scenarios.setdefault(name, {"countries": [], "sites": []})
             if row["iso3"] and row["property_name_or_address"]:
-                raise ValueError(f"Row {line}: enter either a country code or a site name, not both.")
+                raise ValueError(
+                    f"Row {line}: enter either a country code or a site name, not both."
+                )
             numeric_fields = COLUMNS[3:]
             if not row["iso3"] and not row["property_name_or_address"]:
                 if any(row[field] for field in numeric_fields):
-                    raise ValueError(f"Row {line}: overrides need a country code or a site name.")
+                    raise ValueError(
+                        f"Row {line}: overrides need a country code or a site name."
+                    )
                 continue  # A name-only row preserves a saved baseline scenario.
             table = "countries" if row["iso3"] else "sites"
             key, fields = FIELDS[table]
             if any(row[field] for field in numeric_fields if field not in fields):
-                raise ValueError(f"Row {line}: country and site overrides must be on separate rows.")
+                raise ValueError(
+                    f"Row {line}: country and site overrides must be on separate rows."
+                )
             values = {field: float(row[field]) for field in fields if row[field]}
             identifier = row[key].upper() if table == "countries" else row[key]
             scenario[table].append({key: identifier, **values})
-        return validate(scenarios)
+        result = validate(scenarios)
+        return result
     except csv.Error as error:
         raise ValueError(f"Invalid scenarios CSV: {error}") from error
 
@@ -104,7 +129,11 @@ def save(path: Path, name: str, assumptions: dict[str, pl.DataFrame]) -> None:
     for table, (key, fields) in FIELDS.items():
         rows = []
         for row in assumptions[table].select(key, *fields).iter_rows(named=True):
-            values = {field: row[field] for field in fields if row[field] is not None and not math.isnan(row[field])}
+            values = {
+                field: row[field]
+                for field in fields
+                if row[field] is not None and not math.isnan(row[field])
+            }
             if values:
                 rows.append({key: row[key], **values})
         scenario[table] = rows
@@ -138,7 +167,11 @@ def apply(scenario: dict, current: dict[str, pl.DataFrame]) -> dict[str, pl.Data
         overrides = {row[key]: row for row in scenario.get(table, [])}
         frame = current[table]
         result[table] = frame.with_columns(
-            pl.Series(field, [overrides.get(identifier, {}).get(field) for identifier in frame[key]], dtype=pl.Float64)
+            pl.Series(
+                field,
+                [overrides.get(identifier, {}).get(field) for identifier in frame[key]],
+                dtype=pl.Float64,
+            )
             for field in fields
         )
     return result
