@@ -15,9 +15,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
-import pyarrow as pa
-import pyarrow.parquet as pq
-import requests
+lazy import pyarrow as pa
+lazy import pyarrow.parquet as pq
+lazy import requests
 
 TIMEOUT_S = 3600
 # Long runs answer with a redirect every 30 seconds; allow the API's 12-hour runs.
@@ -484,7 +484,7 @@ def _error_detail(resp: requests.Response) -> str:
 def _float_or_none(v):
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return None if math.isnan(v) else v
 

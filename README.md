@@ -42,6 +42,8 @@ python run.py
 
 On Windows, create the environment with `py -3.15 -m venv .venv`.
 When upgrading an existing checkout, recreate its virtual environment with Python 3.15.
+Polars 2.2 or later is required for compatibility. Results/map modules and API-only
+imports load on demand using Python 3.15 lazy imports.
 The dashboard opens in your browser. You can also start it with
 `streamlit run app.py`. Stop it with **Ctrl+C** in the terminal.
 

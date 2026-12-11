@@ -11,8 +11,12 @@ from pathlib import Path
 import polars as pl
 import streamlit as st
 
-from silfio_dashboard import portfolio_input, results_ui, scenario_ui
+from silfio_dashboard import portfolio_input, scenario_ui
 from silfio_dashboard import silfio_client as sc
+from silfio_dashboard.session_memo import memo
+
+# Results and map code are only needed after a portfolio has been entered.
+lazy from silfio_dashboard import results_ui
 
 HERE = Path(__file__).resolve().parent
 SCENARIOS_FILE = HERE / "silfio_dashboard" / "data" / "scenarios.csv"
@@ -112,9 +116,24 @@ def track_model() -> None:
     st.button("Cancel", key="cancel_active_model", on_click=cancel_run, type="tertiary")
 
 
-@st.cache_data
+# A resource cache hands back the same frame on every rerun instead of a fresh copy, which
+# saves the copy and lets per-session results built from it be reused. Polars frames are
+# never changed in place, so sharing one between sessions is safe.
+@st.cache_resource(max_entries=8, show_spinner=False)
 def load_portfolio(path: str, mtime: float) -> pl.DataFrame:
     return sc.load_portfolio(path)
+
+
+@memo
+def checked_programme(portfolio: pl.DataFrame, path: str, mtime: float):
+    """The book's policies, checked against every property's policy_ids once per file version."""
+    try:
+        programme = sc.load_policies(path)
+        programme = programme if programme and programme[0] else None
+        sc.build_payload(portfolio, programme=programme)  # checks every property's policy_ids
+    except (ValueError, pl.exceptions.PolarsError) as error:
+        return None, error
+    return programme, None
 
 
 UPLOADED = " (uploaded)"
@@ -236,10 +255,8 @@ programme, programme_error = None, None
 policy_path = policies_file(st.session_state.book, book_path)
 if policy_path is not None and portfolio is not None:
     try:
-        programme = sc.load_policies(policy_path)
-        programme = programme if programme and programme[0] else None
-        sc.build_payload(portfolio, programme=programme)  # checks every property's policy_ids
-    except (OSError, ValueError, pl.exceptions.PolarsError) as error:
+        programme, programme_error = checked_programme(portfolio, str(policy_path), policy_path.stat().st_mtime)
+    except OSError as error:
         programme, programme_error = None, error
 treaties = programme[1] if programme else []
 
@@ -253,8 +270,11 @@ countries = tuple(sorted(portfolio["iso3"].unique()))
 
 by_country = portfolio.group_by("iso3").agg(pl.len().alias("sites")).sort("iso3")
 # Preserve assumptions and results from browser sessions opened before the migration.
+# Only rebuild when a frame needs converting, so results keep their identity across reruns.
 for state_key in ("assumptions", "scenario_results"):
-    if state_key in st.session_state:
+    if state_key in st.session_state and not all(
+        isinstance(frame, pl.DataFrame) for frame in st.session_state[state_key].values()
+    ):
         st.session_state[state_key] = {
             name: frame if isinstance(frame, pl.DataFrame) else pl.from_dataframe(frame)
             for name, frame in st.session_state[state_key].items()

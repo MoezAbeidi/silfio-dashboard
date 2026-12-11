@@ -14,6 +14,7 @@ import pydeck as pdk
 import streamlit as st
 
 from silfio_dashboard import silfio_client as sc
+from silfio_dashboard.session_memo import memo
 from silfio_dashboard.ui_format import money
 
 HERE = Path(__file__).resolve().parent.parent
@@ -196,17 +197,19 @@ def site_theatre_share(sites: pl.DataFrame, centres: pl.DataFrame | None) -> np.
     """Share of the country's fighting in each site's theatre: the nearest centre in
     its own country, as the model assigns it."""
     share = np.full(len(sites), np.nan)
-    if centres is None:
+    if centres is None or centres.is_empty() or sites.is_empty():
         return share
-    for iso3 in sites["iso3"].unique():
-        idx = np.flatnonzero((sites["iso3"] == iso3).to_numpy())
-        c = centres.filter(pl.col("iso3") == iso3)
-        if c.is_empty():
+    # Group rows by country once, rather than scanning every site for every country.
+    rows = sites.select("iso3").with_row_index("row").group_by("iso3").agg("row")
+    by_country = centres.partition_by("iso3", as_dict=True, include_key=False, maintain_order=True)
+    all_lat = np.radians(sites["latitude"].to_numpy())
+    all_lon = np.radians(sites["longitude"].to_numpy())
+    for iso3, idx in rows.iter_rows():
+        c = by_country.get((iso3,))
+        if c is None:
             continue
-        lat1, lon1 = (
-            np.radians(sites["latitude"].to_numpy()[idx, None]),
-            np.radians(sites["longitude"].to_numpy()[idx, None]),
-        )
+        idx = np.asarray(idx)
+        lat1, lon1 = all_lat[idx, None], all_lon[idx, None]
         lat2, lon2 = np.radians(c["latitude"].to_numpy()[None, :]), np.radians(c["longitude"].to_numpy()[None, :])
         h = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
         share[idx] = c["shown"].to_numpy()[h.argmin(axis=1)]
@@ -248,14 +251,34 @@ def expand_cell() -> None:
         st.session_state["map_focus"] = picked[0]["cell"]
 
 
-def focused(frame: pl.DataFrame) -> pl.DataFrame:
-    """The sites in the grid cell last clicked on the map, or all of them."""
+def focus_key() -> tuple | None:
+    """The grid cell last clicked on the map, as (size, row, col), or None."""
     focus = st.session_state.get("map_focus")
-    if not isinstance(focus, list) or len(focus) != 3:
+    return tuple(focus) if isinstance(focus, list) and len(focus) == 3 else None
+
+
+_CLICKED = object()
+
+
+def focused(frame: pl.DataFrame, focus=_CLICKED) -> pl.DataFrame:
+    """The sites in the grid cell last clicked on the map (or in `focus`), or all of them."""
+    focus = focus_key() if focus is _CLICKED else focus
+    if focus is None:
         return frame
     size, row, col = focus
     result = frame.filter(((pl.col("latitude") / size).floor() == row) & ((pl.col("longitude") / size).floor() == col))
     return result
+
+
+@memo
+def focused_cells(sites: pl.DataFrame, focus: tuple | None) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+    """The sites to show and, when there are too many to draw one by one, their grid cells;
+    worked out once per book, result and clicked cell rather than on every rerun."""
+    shown = focused(sites, focus)
+    return shown, map_cells(shown) if shown.height > MAP_SITES_LIMIT else None
+
+
+site_results = memo(sc.site_results)
 
 
 def fit_view(points: pl.DataFrame) -> pdk.ViewState:
@@ -269,9 +292,8 @@ def fit_view(points: pl.DataFrame) -> pdk.ViewState:
 
 
 def review(portfolio: pl.DataFrame, map_area):
-    shown = focused(portfolio)
-    if shown.height > MAP_SITES_LIMIT:
-        cells = map_cells(shown)
+    shown, cells = focused_cells(portfolio, focus_key())
+    if cells is not None:
         biggest = cells["sites"].max()
         locations = [
             {
@@ -326,7 +348,7 @@ def review(portfolio: pl.DataFrame, map_area):
         on_select=expand_cell,
         selection_mode="single-object",
     )
-    return shown, cells if shown.height > MAP_SITES_LIMIT else None
+    return shown, cells
 
 
 def results(portfolio, tables, scenario_shares, show_theatres, right, summary_area, map_area, api_url, api_key):
@@ -378,13 +400,13 @@ def results(portfolio, tables, scenario_shares, show_theatres, right, summary_ar
 
     # With theatres off, draw the map first and fetch theatre shares for the tables afterwards.
     polygons, share_labels, centres = theatre_data() if show_theatres else (None, [], None)
-    sites = sc.site_results(portfolio, tables)
-    sites = sites.with_columns(pl.Series("theatre_share", site_theatre_share(sites, centres)))
+    base = site_results(portfolio, tables)
+    sites = base.with_columns(pl.Series("theatre_share", site_theatre_share(base, centres)))
     theatre_measure = "sub-threshold incidents" if subthreshold_view else "fighting"
     # A clicked grid cell expands into its own sites, regrouped only if it still holds too many
     focus = st.session_state.get("map_focus")
     shown = focused(sites)
-    cells = map_cells(shown) if shown.height > MAP_SITES_LIMIT else None
+    cells = focused_cells(base, focus_key())[1]
     points = shown if cells is None else cells
     usd_sizes = points["value_usd"].fill_null(0.0).to_numpy()
     radius = 5 + 9 * np.sqrt(usd_sizes / usd_sizes.max()) if usd_sizes.max() > 0 else np.full(len(points), 5.0)

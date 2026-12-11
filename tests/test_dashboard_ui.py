@@ -1,5 +1,7 @@
 """Exercise module boundaries without calling the pricing service."""
 
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +72,26 @@ class DashboardUITest(unittest.TestCase):
         }
         self.click("Continue to portfolio")
         self.assertTrue(self.app.session_state["book"].startswith("My portfolio "))
+
+    def test_landing_defers_results_imports(self):
+        script = """
+import sys
+from streamlit.testing.v1 import AppTest
+app = AppTest.from_file(sys.argv[1]).run(timeout=30)
+assert not app.exception, app.exception
+assert 'silfio_dashboard.results_ui' not in sys.modules
+assert 'silfio_dashboard.map_ui' not in sys.modules
+assert 'pyarrow.parquet' not in sys.modules
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(APP)],
+            cwd=APP.parent,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_entry_and_dialogs(self):
         self.assertIsNone(self.app.session_state["book"])

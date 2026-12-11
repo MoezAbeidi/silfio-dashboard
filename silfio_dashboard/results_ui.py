@@ -5,9 +5,13 @@ import streamlit as st
 
 from silfio_dashboard import map_ui
 from silfio_dashboard import silfio_client as sc
+from silfio_dashboard.session_memo import memo
 from silfio_dashboard.ui_format import money
 
 TABLE_ROWS_LIMIT = 5_000
+NO_TABLES: dict = {}  # one shared empty result, so the exposure before a run is reused too
+exposure_values = memo(sc.exposure_values)
+pricing_details = memo(sc.pricing_details)
 
 
 def largest(frame: pl.DataFrame, by: str) -> pl.DataFrame:
@@ -20,10 +24,11 @@ def largest(frame: pl.DataFrame, by: str) -> pl.DataFrame:
 
 
 def exposure(portfolio: pl.DataFrame) -> None:
-    exposure_tables = st.session_state.get(
-        "scenario_results" if st.session_state.get("view") == "Scenario" else "baseline_results", {}
+    exposure_tables = (
+        st.session_state.get("scenario_results" if st.session_state.get("view") == "Scenario" else "baseline_results")
+        or NO_TABLES
     )
-    usd_values = sc.exposure_values(portfolio, exposure_tables)["value_usd"]
+    usd_values = exposure_values(portfolio, exposure_tables)["value_usd"]
     if usd_values.null_count() == 0:
         st.metric("Insured value (USD)", money(usd_values.sum()))
     else:
@@ -193,15 +198,14 @@ def render(portfolio, programme, api_url, api_key, summary_area, map_area, detai
             mime="text/csv",
             on_click="ignore",
         )
+        # Pick the rows to show first, so only those are matched to their theatre share.
         details = sc.sort_locations(
-            largest(
-                sc.pricing_details(portfolio, tables).join(
-                    sites.select("property_name_or_address", "theatre_share"),
-                    on="property_name_or_address",
-                    how="left",
-                    validate="1:1",
-                ),
-                "expected_ground_up_loss",
+            largest(pricing_details(portfolio, tables), "expected_ground_up_loss").join(
+                sites.select("property_name_or_address", "theatre_share"),
+                on="property_name_or_address",
+                how="left",
+                validate="1:1",
+                maintain_order="left",
             )
         )
         st.dataframe(
