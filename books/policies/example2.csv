@@ -1,0 +1,7 @@
+policy_id,policy_name,contract_type,insurer,reinsurer,currency,occurrence_attachment,occurrence_limit,participation_pct,reinsurance_ids,reinsurance_structure,reinsurance_basis,cession_pct,reinsurance_attachment,reinsurance_limit,reinstatements,reinstatement_premium_pct
+GCC-OFF,Gulf offices terrorism cover,insurance,Example Insurer,,USD,250000,75000000,1,CAT-XL,,,,,,,
+GCC-IND,Gulf industrial and logistics political violence,insurance,Example Insurer,,USD,2000000,100000000,0.4,QS-40;CAT-XL,,,,,,,
+TR-PROP,Turkey property political violence,insurance,Example Insurer,,USD,500000,50000000,0.75,QS-40;CAT-XL,,,,,,,
+NA-PROP,US and Canada property terrorism cover,insurance,Example Insurer,,USD,1000000,150000000,0.5,CAT-XL,,,,,,,
+QS-40,Political violence quota share,reinsurance,Example Insurer,Reinsurer A,USD,,,,,quota_share,,0.4,,,,
+CAT-XL,Property catastrophe excess of loss,reinsurance,Example Insurer,Reinsurer B,USD,,,,,xol,per_occurrence,1,10000000,40000000,1,1
