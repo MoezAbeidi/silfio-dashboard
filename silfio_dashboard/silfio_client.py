@@ -252,28 +252,6 @@ def _pct(row: dict, field: str, default: float) -> float:
 REINSURANCE_BASES = ("quota_share", "per_risk", "per_occurrence", "aggregate")
 
 
-def treaty_label(treaty: dict) -> str:
-    """Market shorthand: 'QS 30%', '10m xs 5m per occurrence'."""
-    if treaty["basis"] == "quota_share":
-        result = f"QS {treaty.get('cession_pct', 1):.0%}"
-        return result
-    layer = f"{_short(treaty.get('limit', 0))} xs {_short(treaty.get('attachment', 0))}"
-    share = treaty.get("cession_pct", 1)
-    result = f"{layer} {treaty['basis'].replace('_', ' ')}" + (
-        f" ({share:.0%})" if share < 1 else ""
-    )
-    return result
-
-
-def _short(amount: float) -> str:
-    for size, suffix in ((1e9, "bn"), (1e6, "m"), (1e3, "k")):
-        if amount >= size:
-            result = f"{amount / size:g}{suffix}"
-            return result
-    result = f"{amount:g}"
-    return result
-
-
 def build_payload(
     portfolio: pl.DataFrame,
     site_overrides: pl.DataFrame | None = None,

@@ -124,6 +124,15 @@ assert 'pyarrow.parquet' not in sys.modules
         self.assert_clean()
         self.assertIsNone(self.app.session_state["book"])
 
+    def test_layer_counts(self):
+        self.app.secrets["SILFIO_BOOKS_DIR"] = str(APP.parent / "books")
+        self.app.run()
+        self.app.selectbox(key="book").select("example2").run()
+        self.assertIn(
+            "4 primary layers · 2 reinsurance layers",
+            [c.value for c in self.app.caption],
+        )
+
     def test_policy_entry(self):
         self.app.session_state["new_locations"] = {
             "edited_rows": {},
@@ -149,7 +158,10 @@ assert 'pyarrow.parquet' not in sys.modules
             / f"{self.app.session_state['book']}.csv"
         )
         self.assertEqual(pl.read_csv(saved)["policy_id"][0], "POL-1")
-        self.assertTrue(any("1 policy" in c.value for c in self.app.caption))
+        self.assertIn(
+            "1 primary layer · 0 reinsurance layers",
+            [c.value for c in self.app.caption],
+        )
 
     def test_results_and_theatre_controls(self):
         self.enter_portfolio()

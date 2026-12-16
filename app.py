@@ -324,7 +324,6 @@ if policy_path is not None and portfolio is not None:
         )
     except OSError as error:
         programme, programme_error = None, error
-treaties = programme[1] if programme else []
 
 
 if portfolio is None:
@@ -394,14 +393,10 @@ with st.sidebar:
         exposure_summary = st.empty()
         st.caption(f"{len(portfolio):,} sites · {len(countries)} countries")
         if programme:
-            n = len(programme[0])
+            primary, reinsurance = map(len, programme)
             st.caption(
-                f"{n} {'policy' if n == 1 else 'policies'}"
-                + (
-                    " · " + "; ".join(sc.treaty_label(t) for t in treaties)
-                    if treaties
-                    else ""
-                )
+                f"{primary:,} primary layer{'s' if primary != 1 else ''} · "
+                f"{reinsurance:,} reinsurance layer{'s' if reinsurance != 1 else ''}"
             )
         else:
             st.caption("No policies: ground-up only")
